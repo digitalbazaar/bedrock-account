@@ -70,8 +70,8 @@ describe('get', () => {
     const {id} = account;
     const record = await brAccount.get({id});
 
-    (await brAccount.getAccountPolicy({id})).should.deep.equal(policy);
-    (await brAccount.getAccountPolicy({record})).should.deep.equal(policy);
+    (await brAccount.getPolicy({id})).should.deep.equal(policy);
+    (await brAccount.getPolicy({record})).should.deep.equal(policy);
   });
   it('uses the legacy policy only before the cutoff', async () => {
     const {account: {id}} = accounts['alpha@example.com'];
@@ -84,10 +84,10 @@ describe('get', () => {
         default: {},
         legacy: {createdBefore: created + 1, policy: legacyPolicy}
       };
-      (await brAccount.getAccountPolicy({id})).should.deep.equal(legacyPolicy);
+      (await brAccount.getPolicy({id})).should.deep.equal(legacyPolicy);
 
       config.account.policyDefaults.legacy.createdBefore = created;
-      (await brAccount.getAccountPolicy({id})).should.deep.equal({});
+      (await brAccount.getPolicy({id})).should.deep.equal({});
     } finally {
       config.account.policyDefaults = originalDefaults;
     }
