@@ -1,6 +1,6 @@
 # bedrock-account ChangeLog
 
-## 10.2.0 - TBD
+## 10.2.0 - 2026-11-30
 
 ### Added
 - Add `getPolicy()` and configurable policy defaults.
