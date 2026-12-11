@@ -4,9 +4,51 @@ User accounts for Bedrock Applications
 ## Account policy
 
 `getPolicy({id, record})` takes either an account ID or a fetched
-record. It returns the stored policy, the legacy policy for an account
-created before the configured cutoff, or the configured default. If none
-applies and the default is unset, it returns `{}`.
+record and returns a copy of the account's policy:
+
+1. An explicit `meta.policy` wins.
+2. Otherwise, when `config.account.policies` is set and the account has a
+   `meta.policyId`, the policy with that ID.
+3. Otherwise the `config.account.policyDefaults` fallback: the legacy
+   policy for an account created before the configured cutoff, or the
+   configured default. If neither applies and the default is unset, `{}`.
+
+Any `config.account.policyOverrides` entry for the account (account ID =>
+policy) is merged on top, shallowly.
+
+### Policies
+
+`config.account.policies` is a list of `{id, name, policy}`, where `id` is a
+`urn:uuid:` and `name` is a label. An account stores only its policy's ID,
+so a change to a policy in config applies to every account assigned to it.
+Policies are off while `policies` is undefined.
+
+`config.account.policyAssignment` chooses the policy an account is assigned:
+
+```js
+config.account.policyAssignment = {
+  // policy ID for accounts that match no pattern
+  default: 'urn:uuid:<free policy uuid>',
+  // tested in order against the full email, ignoring case; first match wins
+  emailPatterns: [
+    {pattern: '@example\\.com$', policy: 'urn:uuid:<legacy policy uuid>'}
+  ]
+};
+```
+
+- `selectPolicyId({account, matchEmail})` returns the policy ID for an
+  account without reading or writing anything. With `matchEmail: false`, it
+  returns the default.
+- `assignPolicy({id, matchEmail})` stores the selected ID in `meta.policyId`
+  on an account that has none. An assigned policy is never changed by it, so
+  a later email change does not change the policy.
+- `assignPolicies()` assigns a policy to every account that has none, for a
+  one-time migration. It also lists the accounts that have an explicit
+  `meta.policy`, which keeps winning over the assigned policy.
+
+The policy config is checked at startup. `policyDefaults.default` cannot be
+set together with `policies`, because its copy is stored in each new
+account's `meta.policy` and would win over the assigned policy.
 
 ## API Reference
 {{>main}}

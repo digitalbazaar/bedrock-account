@@ -1,5 +1,32 @@
 # bedrock-account ChangeLog
 
+## 10.3.0 - 2026-12-dd
+
+### Added
+- Add account policies. `config.account.policies` is a list of
+  `{id, name, policy}`, where `id` is a `urn:uuid:`. An account stores only
+  its policy's ID in `meta.policyId`, and `getPolicy()` reads the policy from
+  config at call time, so a config change applies to every account assigned
+  to it. A stored `meta.policy` still wins. An account with no assigned
+  policy, or any account while `policies` is not set, gets the
+  `policyDefaults` result as before.
+- Add `selectPolicyId()`, which picks a policy for an account: the policy of
+  the first `policyAssignment.emailPatterns` entry whose regular expression
+  matches the account's full email (case ignored), or
+  `policyAssignment.default`. With `matchEmail: false`, it picks the default.
+- Add `assignPolicy()`, which stores the selected policy ID on an account
+  that has none. An existing policy ID is never changed, so a later email
+  change does not change the policy.
+- Add `assignPolicies()`, a migration helper that assigns a policy to every
+  account that has none and lists the accounts that have an explicit
+  `meta.policy`.
+- Add `config.account.policyOverrides`, a per-account policy merged on top of
+  the result of `getPolicy()` (shallow), so every caller sees the same policy.
+- Check the policy config at startup: policy IDs must be unique `urn:uuid:`
+  strings, every policy has a name, every assignment names a configured
+  policy, every email pattern is a valid regular expression, and
+  `policyDefaults.default` cannot be set together with `policies`.
+
 ## 10.2.0 - 2026-11-30
 
 ### Added
