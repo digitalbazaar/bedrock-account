@@ -4,9 +4,51 @@ User accounts for Bedrock Applications
 ## Account policy
 
 `getPolicy({id, record})` takes either an account ID or a fetched
-record. It returns the stored policy, the legacy policy for an account
-created before the configured cutoff, or the configured default. If none
-applies and the default is unset, it returns `{}`.
+record and returns a copy of the account's policy:
+
+1. An explicit `meta.policy` wins.
+2. Otherwise, when `config.account.policies` is set and the account has a
+   `meta.policyId`, the policy with that ID.
+3. Otherwise the `config.account.policyDefaults` fallback: the legacy
+   policy for an account created before the configured cutoff, or the
+   configured default. If neither applies and the default is unset, `{}`.
+
+Any `config.account.policyOverrides` entry for the account (account ID =>
+policy) is merged on top, shallowly.
+
+### Policies
+
+`config.account.policies` is a list of `{id, name, policy}`, where `id` is a
+`urn:uuid:` and `name` is a label. An account stores only its policy's ID,
+so a change to a policy in config applies to every account assigned to it.
+Policies are off while `policies` is undefined.
+
+`config.account.policyAssignment` chooses the policy an account is assigned:
+
+```js
+config.account.policyAssignment = {
+  // policy ID for accounts that match no pattern
+  default: 'urn:uuid:<free policy uuid>',
+  // tested in order against the full email, ignoring case; first match wins
+  emailPatterns: [
+    {pattern: '@example\\.com$', policy: 'urn:uuid:<legacy policy uuid>'}
+  ]
+};
+```
+
+- `selectPolicyId({account, matchEmail})` returns the policy ID for an
+  account without reading or writing anything. With `matchEmail: false`, it
+  returns the default.
+- `assignPolicy({id, matchEmail})` stores the selected ID in `meta.policyId`
+  on an account that has none. An assigned policy is never changed by it, so
+  a later email change does not change the policy.
+- `assignPolicies()` assigns a policy to every account that has none, for a
+  one-time migration. It also lists the accounts that have an explicit
+  `meta.policy`, which keeps winning over the assigned policy.
+
+The policy config is checked at startup. `policyDefaults.default` cannot be
+set together with `policies`, because its copy is stored in each new
+account's `meta.policy` and would win over the assigned policy.
 
 ## API Reference
 ## Modules
@@ -39,6 +81,9 @@ applies and the default is unset, it returns `{}`.
     * [.exists(options)](#module_bedrock-account.exists) ⇒ <code>Promise</code>
     * [.get(options)](#module_bedrock-account.get) ⇒ <code>Promise</code> \| [<code>ExplainObject</code>](#ExplainObject)
     * [.getPolicy(options)](#module_bedrock-account.getPolicy) ⇒ <code>Promise.&lt;object&gt;</code>
+    * [.selectPolicyId(options)](#module_bedrock-account.selectPolicyId) ⇒ <code>string</code>
+    * [.assignPolicy(options)](#module_bedrock-account.assignPolicy) ⇒ <code>Promise.&lt;object&gt;</code>
+    * [.assignPolicies()](#module_bedrock-account.assignPolicies) ⇒ <code>Promise.&lt;object&gt;</code>
     * [.getAll(options)](#module_bedrock-account.getAll) ⇒ <code>Promise</code>
     * [.update(options)](#module_bedrock-account.update) ⇒ <code>Promise</code> \| [<code>ExplainObject</code>](#ExplainObject)
     * [.setStatus(options)](#module_bedrock-account.setStatus) ⇒ <code>Promise</code>
@@ -98,7 +143,11 @@ field at a time.
 
 ### bedrock-account.getPolicy(options) ⇒ <code>Promise.&lt;object&gt;</code>
 Gets an account's policy, which might be dynamically computed from
-what is stored and / or configuration rules.
+what is stored and / or configuration rules. A stored `meta.policy` wins.
+Otherwise, when `policies` is configured and the account has a
+`meta.policyId`, the policy with that ID is used. Otherwise the legacy or
+default policy from `policyDefaults` is used. Any `policyOverrides` entry
+for the account is merged on top (shallow).
 
 **Kind**: static method of [<code>bedrock-account</code>](#module_bedrock-account)  
 **Returns**: <code>Promise.&lt;object&gt;</code> - A copy of the account policy.  
@@ -109,6 +158,55 @@ what is stored and / or configuration rules.
 | [options.id] | <code>string</code> | The account ID. |
 | [options.record] | <code>object</code> | An already fetched account record. |
 
+<a name="module_bedrock-account.selectPolicyId"></a>
+
+### bedrock-account.selectPolicyId(options) ⇒ <code>string</code>
+Selects the policy for an account from the configured `policyAssignment`:
+the policy of the first `emailPatterns` entry that matches the account's
+email, or the default policy. Accounts without an email, and calls with
+`matchEmail` set to `false`, get the default policy. Nothing is read or
+written.
+
+**Kind**: static method of [<code>bedrock-account</code>](#module_bedrock-account)  
+**Returns**: <code>string</code> - The policy ID.  
+
+| Param | Type | Default | Description |
+| --- | --- | --- | --- |
+| options | <code>object</code> |  | The options to use. |
+| options.account | <code>object</code> |  | The account. |
+| [options.matchEmail] | <code>boolean</code> | <code>true</code> | Whether the account's email   may select a policy; pass `false` when the email has not been proven. |
+
+<a name="module_bedrock-account.assignPolicy"></a>
+
+### bedrock-account.assignPolicy(options) ⇒ <code>Promise.&lt;object&gt;</code>
+Assigns a policy to an account that has none, using `selectPolicyId()`,
+and stores its ID in `meta.policyId`. An account that already has a policy
+ID keeps it; a repeat or concurrent call does not change it.
+
+**Kind**: static method of [<code>bedrock-account</code>](#module_bedrock-account)  
+**Returns**: <code>Promise.&lt;object&gt;</code> - Resolves to `{policyId, assigned}`, where
+  `assigned` is `true` only if this call stored the policy ID.  
+
+| Param | Type | Default | Description |
+| --- | --- | --- | --- |
+| options | <code>object</code> |  | The options to use. |
+| options.id | <code>string</code> |  | The account ID. |
+| [options.matchEmail] | <code>boolean</code> | <code>true</code> | Passed to `selectPolicyId()`. |
+
+<a name="module_bedrock-account.assignPolicies"></a>
+
+### bedrock-account.assignPolicies() ⇒ <code>Promise.&lt;object&gt;</code>
+Assigns a policy to every account that has none, for a one-time migration
+when policies are turned on. Each account is assigned with
+`assignPolicy()`, so running it again, or while accounts log in, is safe.
+Also reports the accounts that have an explicit `meta.policy`, which keeps
+winning over the assigned policy.
+
+**Kind**: static method of [<code>bedrock-account</code>](#module_bedrock-account)  
+**Returns**: <code>Promise.&lt;object&gt;</code> - Resolves to `{assigned, explicitPolicy}`, where
+  `assigned` maps a policy ID to the number of accounts this call assigned
+  to it, and `explicitPolicy` lists the IDs of accounts with an explicit
+  `meta.policy`.  
 <a name="module_bedrock-account.getAll"></a>
 
 ### bedrock-account.getAll(options) ⇒ <code>Promise</code>
