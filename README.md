@@ -150,12 +150,9 @@ field at a time.
 
 ### bedrock-account.getPolicy(options) ⇒ <code>Promise.&lt;object&gt;</code>
 Gets an account's policy, which might be dynamically computed from
-what is stored and / or configuration rules. A stored `meta.policy` wins.
-Otherwise, an account created before `policyDefaults.legacy.createdBefore`
-gets `policyDefaults.legacy.policy`. Otherwise, when `policies` is
-configured and the account has a `meta.policyId`, the policy with that ID
-is used. Otherwise the default policy from `policyDefaults` is used. Any
-`policyOverrides` entry for the account is merged on top (shallow).
+what is stored and / or configuration rules. Order: stored `meta.policy`,
+the `policyDefaults.legacy` cutoff, the assigned `meta.policyId`, then
+`policyDefaults.default`. Any `policyOverrides` entry is merged on top.
 
 **Kind**: static method of [<code>bedrock-account</code>](#module_bedrock-account)  
 **Returns**: <code>Promise.&lt;object&gt;</code> - A copy of the account policy.  
@@ -169,11 +166,8 @@ is used. Otherwise the default policy from `policyDefaults` is used. Any
 <a name="module_bedrock-account.selectPolicyId"></a>
 
 ### bedrock-account.selectPolicyId(options) ⇒ <code>string</code>
-Selects the policy for an account from the configured `policyAssignment`:
-the policy of the first `emailPatterns` entry that matches the account's
-email, or the default policy. Accounts without an email, and calls with
-`matchEmail` set to `false`, get the default policy. Nothing is read or
-written.
+Selects a policy ID for an account: the first matching `emailPatterns`
+entry, otherwise the default. Does not read or write the account.
 
 **Kind**: static method of [<code>bedrock-account</code>](#module_bedrock-account)  
 **Returns**: <code>string</code> - The policy ID.  
@@ -182,18 +176,16 @@ written.
 | --- | --- | --- | --- |
 | options | <code>object</code> |  | The options to use. |
 | options.account | <code>object</code> |  | The account. |
-| [options.matchEmail] | <code>boolean</code> | <code>true</code> | Whether the account's email   may select a policy; pass `false` when the email has not been proven. |
+| [options.matchEmail] | <code>boolean</code> | <code>true</code> | Set to `false` when the   account's email is not proven. |
 
 <a name="module_bedrock-account.assignPolicy"></a>
 
 ### bedrock-account.assignPolicy(options) ⇒ <code>Promise.&lt;object&gt;</code>
-Assigns a policy to an account that has none, using `selectPolicyId()`,
-and stores its ID in `meta.policyId`. An account that already has a policy
-ID keeps it; a repeat or concurrent call does not change it.
+Stores `selectPolicyId()` in `meta.policyId`, unless the account already
+has one.
 
 **Kind**: static method of [<code>bedrock-account</code>](#module_bedrock-account)  
-**Returns**: <code>Promise.&lt;object&gt;</code> - Resolves to `{policyId, assigned}`, where
-  `assigned` is `true` only if this call stored the policy ID.  
+**Returns**: <code>Promise.&lt;object&gt;</code> - `{policyId, assigned}`.  
 
 | Param | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -204,21 +196,13 @@ ID keeps it; a repeat or concurrent call does not change it.
 <a name="module_bedrock-account.assignPolicies"></a>
 
 ### bedrock-account.assignPolicies() ⇒ <code>Promise.&lt;object&gt;</code>
-Assigns a policy to every account that has none, for a one-time migration
-when policies are turned on. Each account is assigned with
-`assignPolicy()`, so running it again, or while accounts log in, is safe.
-When `policyDefaults.legacy.createdBefore` is set, an account created at or
-after it that has never completed a login (no `meta.firstAuthenticated`)
-is skipped, because its email has not been proven; it is assigned at its
-first login instead. Also reports the accounts that have an explicit
-`meta.policy`, which keeps winning over the assigned policy.
+Assigns a policy to every account without one, for a one-time migration.
+With a legacy cutoff set, accounts created after it that have never logged
+in are skipped; they are assigned at their first login.
 
 **Kind**: static method of [<code>bedrock-account</code>](#module_bedrock-account)  
-**Returns**: <code>Promise.&lt;object&gt;</code> - Resolves to `{assigned, skipped,
-  explicitPolicy}`, where `assigned` maps a policy ID to the number of
-  accounts this call assigned to it, `skipped` lists the IDs of accounts
-  skipped because they have not logged in since the cutoff, and
-  `explicitPolicy` lists the IDs of accounts with an explicit
+**Returns**: <code>Promise.&lt;object&gt;</code> - `{assigned, skipped, explicitPolicy}`: counts
+  per policy ID, skipped account IDs, and IDs of accounts with an explicit
   `meta.policy`.  
 <a name="module_bedrock-account.getAll"></a>
 
