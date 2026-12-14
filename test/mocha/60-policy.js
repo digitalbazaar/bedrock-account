@@ -2,7 +2,6 @@
  * Copyright (c) 2026 Digital Bazaar, Inc.
  */
 import * as brAccount from '@bedrock/account';
-import * as database from '@bedrock/mongodb';
 import * as helpers from './helpers.js';
 import {config} from '@bedrock/core';
 
@@ -360,82 +359,6 @@ describe('account policies', () => {
         ]);
         results.filter(r => r.assigned).length.should.equal(1);
         results.every(r => r.policyId === LEGACY_ID).should.equal(true);
-      });
-    });
-  });
-
-  describe('assignPolicies()', () => {
-    it('assigns a policy to every account without one', async () => {
-      await insertAccount({email: 'a@tenant.example'});
-      await insertAccount({email: 'b@other.example'});
-      await insertAccount({telephone: '+15555550101'});
-      const {id: keptId} = await insertAccount({
-        email: 'c@other.example', meta: {policyId: LEGACY_ID}
-      });
-      await withPolicyManagement(POLICIES_CONFIG, async () => {
-        (await brAccount.assignPolicies()).should.deep.equal({
-          assigned: {[LEGACY_ID]: 1, [FREE_ID]: 2},
-          skipped: [],
-          explicitPolicy: []
-        });
-        (await brAccount.get({id: keptId})).meta.policyId
-          .should.equal(LEGACY_ID);
-        // a second run has nothing left to assign
-        (await brAccount.assignPolicies()).should.deep.equal(
-          {assigned: {}, skipped: [], explicitPolicy: []});
-      });
-    });
-    it('reports accounts with an explicit policy', async () => {
-      const {id} = await insertAccount({
-        email: 'd@other.example', meta: {policy: {x: true}}
-      });
-      await insertAccount({email: 'e@other.example'});
-      await withPolicyManagement(POLICIES_CONFIG, async () => {
-        (await brAccount.assignPolicies()).should.deep.equal({
-          assigned: {[FREE_ID]: 2},
-          skipped: [],
-          explicitPolicy: [id]
-        });
-      });
-    });
-    it('skips accounts since the cutoff that never logged in', async () => {
-      const {id: oldId} = await insertAccount({email: 'h@tenant.example'});
-      const createdBefore = Date.now() + 1;
-      await new Promise(resolve => setTimeout(resolve, 5));
-      const {id: newId} = await insertAccount({email: 'i@tenant.example'});
-      const {id: loggedInId} = await insertAccount({
-        email: 'j@tenant.example', meta: {firstAuthenticated: Date.now()}
-      });
-      await withPolicyManagement(management({
-        defaultPolicies: {
-          default: FREE_ID, legacy: {createdBefore, policyId: LEGACY_ID}
-        }
-      }), async () => {
-        (await brAccount.assignPolicies()).should.deep.equal({
-          assigned: {[LEGACY_ID]: 2},
-          skipped: [newId],
-          explicitPolicy: []
-        });
-        should.not.exist((await brAccount.get({id: newId})).meta.policyId);
-        (await brAccount.get({id: oldId})).meta.policyId
-          .should.equal(LEGACY_ID);
-        (await brAccount.get({id: loggedInId})).meta.policyId
-          .should.equal(LEGACY_ID);
-      });
-    });
-    it('skips an account that is still being created', async () => {
-      const {id: pendingId} = await insertAccount({
-        email: 'f@tenant.example', meta: {policy: {x: true}}
-      });
-      await insertAccount({email: 'g@other.example'});
-      await database.collections.account.updateOne(
-        {'account.id': pendingId}, {$set: {_pending: true}});
-      await withPolicyManagement(POLICIES_CONFIG, async () => {
-        (await brAccount.assignPolicies()).should.deep.equal({
-          assigned: {[FREE_ID]: 1},
-          skipped: [],
-          explicitPolicy: []
-        });
       });
     });
   });

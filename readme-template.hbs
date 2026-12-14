@@ -63,13 +63,6 @@ shallowly.
 - `assignPolicy({id, matchEmail})` stores the selected ID in `meta.policyId`
   on an account that has none. An assigned policy is never changed by it, so
   a later email change does not change the policy.
-- `assignPolicies()` assigns a policy to every account that has none, for a
-  one-time migration. When the legacy cutoff is set, it skips accounts
-  created at or after it that have never completed a login
-  (no `meta.firstAuthenticated`), because their email has not been proven;
-  they are assigned at their first login instead. It lists the skipped
-  accounts, and the accounts that have an explicit `meta.policy`, which
-  keeps winning over the assigned policy.
 
 ## API Reference
 {{>main}}

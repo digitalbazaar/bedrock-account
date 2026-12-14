@@ -29,11 +29,6 @@
 - Add `assignPolicy()`, which stores the selected policy ID on an account
   that has none. An existing policy ID is never changed, so a later email
   change does not change the policy.
-- Add `assignPolicies()`, a migration helper that assigns a policy to every
-  account that has none and lists the accounts that have an explicit
-  `meta.policy`. When the legacy cutoff is set, accounts created at or after
-  it that have never completed a login (no `meta.firstAuthenticated`) are
-  skipped and listed, because their email has not been proven.
 - Add `policyAssignments.accounts`, a per-account policy merged on top of
   the result of `getPolicy()` (shallow), so every caller sees the same policy.
 - Check the policy config at startup: each `policyDefinitions` key is a
