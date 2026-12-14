@@ -3,45 +3,63 @@ User accounts for Bedrock Applications
 
 ## Account policy
 
+Policies are configured under `config.account.policyManagement`:
+
+```js
+config.account.policyManagement = {
+  // policy ID => policy definition; `id` must equal its key
+  policyDefinitions: {
+    'urn:uuid:<free uuid>': {
+      id: 'urn:uuid:<free uuid>', name: 'Free', policy: {/* ... */}
+    },
+    'urn:uuid:<legacy uuid>': {
+      id: 'urn:uuid:<legacy uuid>', name: 'Legacy', policy: {/* ... */}
+    }
+  },
+  defaultPolicies: {
+    // policy ID for accounts with no assigned policy or no matching email
+    default: 'urn:uuid:<free uuid>',
+    // accounts created before `createdBefore` (Unix ms) get this policy
+    legacy: {createdBefore: undefined, policyId: undefined}
+  },
+  policyAssignments: {
+    // tested in order against the full email, ignoring case; first match wins
+    emailPatterns: [
+      {pattern: '@example\\.com$', policyId: 'urn:uuid:<legacy uuid>'}
+    ],
+    // account ID => policy, merged on top of the account's policy (shallow)
+    accounts: {}
+  }
+};
+```
+
+Each definition's `id` is a `urn:uuid:` and `name` is a label. An account
+stores only its policy's ID (`meta.policyId`), so a change to a definition
+applies to every account assigned to it. Policy assignment is off while
+`policyDefinitions` is empty. Every policy ID the config names must be
+defined, and `defaultPolicies.default` is required once any policy is defined.
+The config is checked at startup.
+
 `getPolicy({id, record})` takes either an account ID or a fetched
 record and returns a copy of the account's policy:
 
 1. An explicit `meta.policy` wins.
 2. Otherwise, for an account created before
-   `config.account.policyDefaults.legacy.createdBefore`, the legacy policy
-   (`policyDefaults.legacy.policy`). The cutoff is checked whenever the
+   `defaultPolicies.legacy.createdBefore`, the policy named by
+   `defaultPolicies.legacy.policyId`. The cutoff is checked whenever the
    policy is read, ahead of any assigned policy.
-3. Otherwise, when `config.account.policies` is set and the account has a
+3. Otherwise, when policies are defined and the account has a
    `meta.policyId`, the policy with that ID.
-4. Otherwise the configured default (`policyDefaults.default`), or `{}` if it
-   is unset.
+4. Otherwise the policy named by `defaultPolicies.default`, or `{}` if it is
+   unset.
 
-Any `config.account.policyOverrides` entry for the account (account ID =>
-policy) is merged on top, shallowly.
-
-### Policies
-
-`config.account.policies` is a list of `{id, name, policy}`, where `id` is a
-`urn:uuid:` and `name` is a label. An account stores only its policy's ID,
-so a change to a policy in config applies to every account assigned to it.
-Policies are off while `policies` is undefined.
-
-`config.account.policyAssignment` chooses the policy an account is assigned:
-
-```js
-config.account.policyAssignment = {
-  // policy ID for accounts that match no pattern
-  default: 'urn:uuid:<free policy uuid>',
-  // tested in order against the full email, ignoring case; first match wins
-  emailPatterns: [
-    {pattern: '@example\\.com$', policy: 'urn:uuid:<legacy policy uuid>'}
-  ]
-};
-```
+Any `policyAssignments.accounts` entry for the account is merged on top,
+shallowly.
 
 - `selectPolicyId({account, matchEmail})` returns the policy ID for an
-  account without reading or writing anything. With `matchEmail: false`, it
-  returns the default.
+  account without reading or writing anything: the first matching
+  `emailPatterns` entry, otherwise `defaultPolicies.default`. With
+  `matchEmail: false`, it returns the default.
 - `assignPolicy({id, matchEmail})` stores the selected ID in `meta.policyId`
   on an account that has none. An assigned policy is never changed by it, so
   a later email change does not change the policy.
@@ -52,10 +70,6 @@ config.account.policyAssignment = {
   they are assigned at their first login instead. It lists the skipped
   accounts, and the accounts that have an explicit `meta.policy`, which
   keeps winning over the assigned policy.
-
-The policy config is checked at startup. `policyDefaults.default` cannot be
-set together with `policies`, because its copy is stored in each new
-account's `meta.policy` and would win over the assigned policy.
 
 ## API Reference
 ## Modules
@@ -151,8 +165,9 @@ field at a time.
 ### bedrock-account.getPolicy(options) ⇒ <code>Promise.&lt;object&gt;</code>
 Gets an account's policy, which might be dynamically computed from
 what is stored and / or configuration rules. Order: stored `meta.policy`,
-the `policyDefaults.legacy` cutoff, the assigned `meta.policyId`, then
-`policyDefaults.default`. Any `policyOverrides` entry is merged on top.
+the `defaultPolicies.legacy` cutoff, the assigned `meta.policyId`, then
+`defaultPolicies.default`. Any `policyAssignments.accounts` entry is merged
+on top.
 
 **Kind**: static method of [<code>bedrock-account</code>](#module_bedrock-account)  
 **Returns**: <code>Promise.&lt;object&gt;</code> - A copy of the account policy.  
