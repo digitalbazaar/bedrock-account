@@ -46,8 +46,12 @@ config.account.policyAssignment = {
   on an account that has none. An assigned policy is never changed by it, so
   a later email change does not change the policy.
 - `assignPolicies()` assigns a policy to every account that has none, for a
-  one-time migration. It also lists the accounts that have an explicit
-  `meta.policy`, which keeps winning over the assigned policy.
+  one-time migration. When the legacy cutoff is set, it skips accounts
+  created at or after it that have never completed a login
+  (no `meta.firstAuthenticated`), because their email has not been proven;
+  they are assigned at their first login instead. It lists the skipped
+  accounts, and the accounts that have an explicit `meta.policy`, which
+  keeps winning over the assigned policy.
 
 The policy config is checked at startup. `policyDefaults.default` cannot be
 set together with `policies`, because its copy is stored in each new
@@ -203,13 +207,18 @@ ID keeps it; a repeat or concurrent call does not change it.
 Assigns a policy to every account that has none, for a one-time migration
 when policies are turned on. Each account is assigned with
 `assignPolicy()`, so running it again, or while accounts log in, is safe.
-Also reports the accounts that have an explicit `meta.policy`, which keeps
-winning over the assigned policy.
+When `policyDefaults.legacy.createdBefore` is set, an account created at or
+after it that has never completed a login (no `meta.firstAuthenticated`)
+is skipped, because its email has not been proven; it is assigned at its
+first login instead. Also reports the accounts that have an explicit
+`meta.policy`, which keeps winning over the assigned policy.
 
 **Kind**: static method of [<code>bedrock-account</code>](#module_bedrock-account)  
-**Returns**: <code>Promise.&lt;object&gt;</code> - Resolves to `{assigned, explicitPolicy}`, where
-  `assigned` maps a policy ID to the number of accounts this call assigned
-  to it, and `explicitPolicy` lists the IDs of accounts with an explicit
+**Returns**: <code>Promise.&lt;object&gt;</code> - Resolves to `{assigned, skipped,
+  explicitPolicy}`, where `assigned` maps a policy ID to the number of
+  accounts this call assigned to it, `skipped` lists the IDs of accounts
+  skipped because they have not logged in since the cutoff, and
+  `explicitPolicy` lists the IDs of accounts with an explicit
   `meta.policy`.  
 <a name="module_bedrock-account.getAll"></a>
 
