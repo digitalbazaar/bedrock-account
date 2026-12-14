@@ -15,20 +15,23 @@
 
 ### Added
 - Add policy definitions. `policyDefinitions` maps a `urn:uuid:` policy ID to
-  `{id, name, policy}`, where `id` equals its key. An account stores only its
-  policy's ID in `meta.policyId`, and `getPolicy()` reads the policy from
-  config at call time, so a config change applies to every account assigned
-  to it. A stored `meta.policy` still wins, and the legacy cutoff is checked
-  next, so an account created before it gets the legacy policy even if it has
-  an assigned policy. Any other account with no assigned policy gets
-  `defaultPolicies.default`.
-- Add `selectPolicyId()`, which picks a policy for an account: the policy of
-  the first `policyAssignments.emailPatterns` entry whose regular expression
-  matches the account's full email (case ignored), or
-  `defaultPolicies.default`. With `matchEmail: false`, it picks the default.
-- Add `assignPolicy()`, which stores the selected policy ID on an account
-  that has none. An existing policy ID is never changed, so a later email
-  change does not change the policy.
+  `{id, name, policy}`, where `id` equals its key. An account stores its
+  policy's ID in `meta.policy.id`, and `getPolicy()` reads that definition
+  from config at call time, so a config change applies to every account
+  assigned to it. Any other properties in `meta.policy` are merged over the
+  definition (shallow). A `meta.policy` without an `id` is used as is. An
+  account with no `meta.policy` gets the legacy policy if it was created
+  before the legacy cutoff, otherwise `defaultPolicies.default`.
+- Add `selectPolicyId()`, which picks a policy for an account: the legacy
+  policy if the account was created before the legacy cutoff, otherwise the
+  policy of the first `policyAssignments.emailPatterns` entry whose regular
+  expression matches the account's full email (case ignored), otherwise
+  `defaultPolicies.default`. With `matchEmail: false`, emails are not
+  matched.
+- Add `assignPolicy()`, which stores the selected policy ID in
+  `meta.policy.id` on an account that has no `meta.policy`. An existing
+  `meta.policy` is never changed, so a later email change does not change
+  the policy.
 - Add `policyAssignments.accounts`, a per-account policy merged on top of
   the result of `getPolicy()` (shallow), so every caller sees the same policy.
 - Check the policy config at startup: each `policyDefinitions` key is a

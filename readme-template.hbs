@@ -34,7 +34,7 @@ config.account.policyManagement = {
 ```
 
 Each definition's `id` is a `urn:uuid:` and `name` is a label. An account
-stores only its policy's ID (`meta.policyId`), so a change to a definition
+stores its policy's ID in `meta.policy.id`, so a change to a definition
 applies to every account assigned to it. Policy assignment is off while
 `policyDefinitions` is empty. Every policy ID the config names must be
 defined, and `defaultPolicies.default` is required once any policy is defined.
@@ -43,26 +43,30 @@ The config is checked at startup.
 `getPolicy({id, record})` takes either an account ID or a fetched
 record and returns a copy of the account's policy:
 
-1. An explicit `meta.policy` wins.
-2. Otherwise, for an account created before
+1. When `meta.policy` has an `id` and policies are defined, the policy with
+   that ID, with the other properties of `meta.policy` merged on top
+   (shallow).
+2. When `meta.policy` has no `id`, `meta.policy` as is.
+3. Otherwise, for an account created before
    `defaultPolicies.legacy.createdBefore`, the policy named by
-   `defaultPolicies.legacy.policyId`. The cutoff is checked whenever the
-   policy is read, ahead of any assigned policy.
-3. Otherwise, when policies are defined and the account has a
-   `meta.policyId`, the policy with that ID.
+   `defaultPolicies.legacy.policyId`.
 4. Otherwise the policy named by `defaultPolicies.default`, or `{}` if it is
    unset.
 
 Any `policyAssignments.accounts` entry for the account is merged on top,
 shallowly.
 
-- `selectPolicyId({account, matchEmail})` returns the policy ID for an
-  account without reading or writing anything: the first matching
+- `selectPolicyId({account, meta, matchEmail})` returns the policy ID for an
+  account without reading or writing anything: the legacy policy for an
+  account created before the cutoff, otherwise the first matching
   `emailPatterns` entry, otherwise `defaultPolicies.default`. With
-  `matchEmail: false`, it returns the default.
-- `assignPolicy({id, matchEmail})` stores the selected ID in `meta.policyId`
-  on an account that has none. An assigned policy is never changed by it, so
-  a later email change does not change the policy.
+  `matchEmail: false`, emails are not matched.
+- `assignPolicy({id, matchEmail})` stores the selected ID as
+  `meta.policy.id` on an account with no `meta.policy`. An existing
+  `meta.policy` is never changed by it, so a later email change does not
+  change the policy. Because the legacy cutoff is applied when the policy is
+  assigned, moving the cutoff later does not move accounts that already have
+  a stored policy.
 
 ## API Reference
 {{>main}}

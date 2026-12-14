@@ -78,7 +78,7 @@ describe('account policies', () => {
   describe('getPolicy()', () => {
     it('uses the assigned policy', async () => {
       const {id} = await insertAccount({
-        email: 'a@other.example', meta: {policyId: LEGACY_ID}
+        email: 'a@other.example', meta: {policy: {id: LEGACY_ID}}
       });
       await withPolicyManagement(POLICIES_CONFIG, async () => {
         (await brAccount.getPolicy({id})).should.deep.equal(LEGACY_POLICY);
@@ -98,13 +98,13 @@ describe('account policies', () => {
     });
     it('ignores the policy ID when policies are not configured', async () => {
       const {id} = await insertAccount({
-        email: 'd@other.example', meta: {policyId: FREE_ID}
+        email: 'd@other.example', meta: {policy: {id: FREE_ID}}
       });
       (await brAccount.getPolicy({id})).should.deep.equal({});
     });
     it('reads the policy from config at call time', async () => {
       const {id} = await insertAccount({
-        email: 'e@other.example', meta: {policyId: FREE_ID}
+        email: 'e@other.example', meta: {policy: {id: FREE_ID}}
       });
       await withPolicyManagement(POLICIES_CONFIG, async () => {
         config.account.policyManagement.policyDefinitions[FREE_ID].policy =
@@ -113,10 +113,20 @@ describe('account policies', () => {
           {meters: {create: {x: true}}});
       });
     });
-    it('lets an explicit policy win over the assigned one', async () => {
+    it('merges stored properties over the definition', async () => {
+      const meters = {create: {explicit: true}};
+      const {id} = await insertAccount({
+        email: 'f@other.example', meta: {policy: {id: FREE_ID, meters}}
+      });
+      await withPolicyManagement(POLICIES_CONFIG, async () => {
+        (await brAccount.getPolicy({id})).should.deep.equal(
+          {...FREE_POLICY, meters});
+      });
+    });
+    it('uses a stored policy without an ID as is', async () => {
       const policy = {meters: {create: {explicit: true}}};
       const {id} = await insertAccount({
-        email: 'f@other.example', meta: {policy, policyId: FREE_ID}
+        email: 'j@other.example', meta: {policy}
       });
       await withPolicyManagement(POLICIES_CONFIG, async () => {
         (await brAccount.getPolicy({id})).should.deep.equal(policy);
@@ -127,13 +137,14 @@ describe('account policies', () => {
         const {id} = await insertAccount({email: 'g@other.example'});
         const {meta} = await brAccount.get({id});
         should.not.exist(meta.policy);
-        should.not.exist(meta.policyId);
       });
     });
     it('throws on an assigned policy that is not configured', async () => {
       const {id} = await insertAccount({
         email: 'h@other.example',
-        meta: {policyId: 'urn:uuid:00000000-0000-0000-0000-000000000000'}
+        meta: {
+          policy: {id: 'urn:uuid:00000000-0000-0000-0000-000000000000'}
+        }
       });
       await withPolicyManagement(POLICIES_CONFIG, async () => {
         const err = await expectError(() => brAccount.getPolicy({id}));
@@ -142,7 +153,7 @@ describe('account policies', () => {
     });
     it('returns a copy of the assigned policy', async () => {
       const {id} = await insertAccount({
-        email: 'i@other.example', meta: {policyId: FREE_ID}
+        email: 'i@other.example', meta: {policy: {id: FREE_ID}}
       });
       await withPolicyManagement(POLICIES_CONFIG, async () => {
         const policy = await brAccount.getPolicy({id});
@@ -172,36 +183,38 @@ describe('account policies', () => {
       });
     }
 
-    it('wins over the assigned policy before the cutoff', async () => {
-      const {id} = await insertAccount({
-        email: 'a@other.example', meta: {policyId: FREE_ID}
-      });
+    it('applies to an account with no stored policy', async () => {
+      const {id} = await insertAccount({email: 'a@other.example'});
       await withPolicyManagement(withCutoff(Date.now() + 60000), async () => {
         (await brAccount.getPolicy({id})).should.deep.equal(
           LEGACY_CUTOFF_POLICY);
       });
     });
-    it('uses the assigned policy after the cutoff', async () => {
-      const {id} = await insertAccount({
-        email: 'b@other.example', meta: {policyId: FREE_ID}
-      });
+    it('uses the default policy after the cutoff', async () => {
+      const {id} = await insertAccount({email: 'b@other.example'});
       await withPolicyManagement(withCutoff(1), async () => {
         (await brAccount.getPolicy({id})).should.deep.equal(FREE_POLICY);
       });
     });
-    it('lets an explicit policy win over the cutoff', async () => {
+    it('lets a stored policy ID win over the cutoff', async () => {
+      const {id} = await insertAccount({
+        email: 'c@other.example', meta: {policy: {id: FREE_ID}}
+      });
+      await withPolicyManagement(withCutoff(Date.now() + 60000), async () => {
+        (await brAccount.getPolicy({id})).should.deep.equal(FREE_POLICY);
+      });
+    });
+    it('lets a stored policy without an ID win over the cutoff', async () => {
       const policy = {meters: {create: {explicit: true}}};
       const {id} = await insertAccount({
-        email: 'c@other.example', meta: {policy, policyId: FREE_ID}
+        email: 'e@other.example', meta: {policy}
       });
       await withPolicyManagement(withCutoff(Date.now() + 60000), async () => {
         (await brAccount.getPolicy({id})).should.deep.equal(policy);
       });
     });
     it('merges an override on top of the legacy policy', async () => {
-      const {id} = await insertAccount({
-        email: 'd@other.example', meta: {policyId: FREE_ID}
-      });
+      const {id} = await insertAccount({email: 'd@other.example'});
       const override = {profiles: {limits: {profileAgents: 3}}};
       await withPolicyManagement(withCutoff(
         Date.now() + 60000, {accounts: {[id]: override}}), async () => {
@@ -215,7 +228,7 @@ describe('account policies', () => {
   describe('policyAssignments.accounts', () => {
     it('merges an override on top of an assigned policy', async () => {
       const {id} = await insertAccount({
-        email: 'a@other.example', meta: {policyId: FREE_ID}
+        email: 'a@other.example', meta: {policy: {id: FREE_ID}}
       });
       const override = {meters: {create: {'paid-product': true}}};
       await withPolicyManagement(
@@ -260,7 +273,7 @@ describe('account policies', () => {
   describe('selectPolicyId()', () => {
     function select(account, options) {
       return brAccount.selectPolicyId({account: {id: 'x', ...account},
-        ...options});
+        meta: {created: Date.now()}, ...options});
     }
 
     it('selects the policy of a matching email pattern', async () => {
@@ -301,6 +314,29 @@ describe('account policies', () => {
           .should.equal(FREE_ID);
       });
     });
+    it('selects the legacy policy before the cutoff', async () => {
+      const cutoff = management({
+        defaultPolicies: {
+          default: FREE_ID,
+          legacy: {createdBefore: Date.now() + 60000, policyId: LEGACY_ID}
+        }
+      });
+      await withPolicyManagement(cutoff, async () => {
+        select({email: 'a@partner.tenant.example'}).should.equal(LEGACY_ID);
+        select({email: 'a@other.example'}).should.equal(LEGACY_ID);
+      });
+    });
+    it('ignores the cutoff for accounts created after it', async () => {
+      const cutoff = management({
+        defaultPolicies: {
+          default: FREE_ID, legacy: {createdBefore: 1, policyId: LEGACY_ID}
+        }
+      });
+      await withPolicyManagement(cutoff, async () => {
+        select({email: 'a@partner.tenant.example'}).should.equal(PARTNER_ID);
+        select({email: 'a@other.example'}).should.equal(FREE_ID);
+      });
+    });
     it('throws when policies are not configured', async () => {
       const err = await expectError(() => withPolicyManagement(
         NO_POLICIES_CONFIG, () => select({email: 'a@tenant.example'})));
@@ -315,7 +351,7 @@ describe('account policies', () => {
         (await brAccount.assignPolicy({id})).should.deep.equal(
           {policyId: LEGACY_ID, assigned: true});
         const {meta} = await brAccount.get({id});
-        meta.policyId.should.equal(LEGACY_ID);
+        meta.policy.should.deep.equal({id: LEGACY_ID});
       });
     });
     it('assigns the default policy when matchEmail is false', async () => {
@@ -327,11 +363,36 @@ describe('account policies', () => {
     });
     it('keeps an existing policy', async () => {
       const {id} = await insertAccount({
-        email: 'c@tenant.example', meta: {policyId: FREE_ID}
+        email: 'c@tenant.example', meta: {policy: {id: FREE_ID}}
       });
       await withPolicyManagement(POLICIES_CONFIG, async () => {
         (await brAccount.assignPolicy({id})).should.deep.equal(
           {policyId: FREE_ID, assigned: false});
+      });
+    });
+    it('keeps a stored policy without an ID', async () => {
+      const policy = {meters: {create: {explicit: true}}};
+      const {id} = await insertAccount({
+        email: 'f@tenant.example', meta: {policy}
+      });
+      await withPolicyManagement(POLICIES_CONFIG, async () => {
+        (await brAccount.assignPolicy({id})).should.deep.equal(
+          {policyId: undefined, assigned: false});
+        (await brAccount.get({id})).meta.policy.should.deep.equal(policy);
+      });
+    });
+    it('assigns the legacy policy before the cutoff', async () => {
+      const {id} = await insertAccount({email: 'g@partner.tenant.example'});
+      const cutoff = management({
+        defaultPolicies: {
+          default: FREE_ID,
+          legacy: {createdBefore: Date.now() + 60000, policyId: LEGACY_ID}
+        }
+      });
+      await withPolicyManagement(cutoff, async () => {
+        (await brAccount.assignPolicy({id})).should.deep.equal(
+          {policyId: LEGACY_ID, assigned: true});
+        (await brAccount.getPolicy({id})).should.deep.equal(LEGACY_POLICY);
       });
     });
     it('does not change the policy when the email changes later', async () => {
