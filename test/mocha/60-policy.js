@@ -143,6 +143,59 @@ describe('account policies', () => {
     });
   });
 
+  describe('legacy cutoff', () => {
+    const LEGACY_CUTOFF_POLICY = {meters: {create: {'legacy-product': true}}};
+    function withCutoff(createdBefore) {
+      return {
+        ...POLICIES_CONFIG,
+        policyDefaults: {
+          legacy: {createdBefore, policy: LEGACY_CUTOFF_POLICY}
+        }
+      };
+    }
+
+    it('wins over the assigned policy before the cutoff', async () => {
+      const {id} = await insertAccount({
+        email: 'a@other.example', meta: {policyId: FREE_ID}
+      });
+      await withAccountConfig(withCutoff(Date.now() + 60000), async () => {
+        (await brAccount.getPolicy({id})).should.deep.equal(
+          LEGACY_CUTOFF_POLICY);
+      });
+    });
+    it('uses the assigned policy after the cutoff', async () => {
+      const {id} = await insertAccount({
+        email: 'b@other.example', meta: {policyId: FREE_ID}
+      });
+      await withAccountConfig(withCutoff(1), async () => {
+        (await brAccount.getPolicy({id})).should.deep.equal(FREE_POLICY);
+      });
+    });
+    it('lets an explicit policy win over the cutoff', async () => {
+      const policy = {meters: {create: {explicit: true}}};
+      const {id} = await insertAccount({
+        email: 'c@other.example', meta: {policy, policyId: FREE_ID}
+      });
+      await withAccountConfig(withCutoff(Date.now() + 60000), async () => {
+        (await brAccount.getPolicy({id})).should.deep.equal(policy);
+      });
+    });
+    it('merges an override on top of the legacy policy', async () => {
+      const {id} = await insertAccount({
+        email: 'd@other.example', meta: {policyId: FREE_ID}
+      });
+      const override = {profiles: {limits: {profileAgents: 3}}};
+      await withAccountConfig({
+        ...withCutoff(Date.now() + 60000),
+        policyOverrides: {[id]: override}
+      }, async () => {
+        (await brAccount.getPolicy({id})).should.deep.equal({
+          ...LEGACY_CUTOFF_POLICY, ...override
+        });
+      });
+    });
+  });
+
   describe('policyOverrides', () => {
     it('merges an override on top of an assigned policy', async () => {
       const {id} = await insertAccount({
