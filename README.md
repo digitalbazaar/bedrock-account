@@ -34,7 +34,7 @@ config.account.policyManagement = {
 ```
 
 Each definition's `id` is a `urn:uuid:` and `name` is a label. An account
-stores only its policy's ID (`meta.policyId`), so a change to a definition
+stores its policy's ID in `meta.policy.id`, so a change to a definition
 applies to every account assigned to it. Policy assignment is off while
 `policyDefinitions` is empty. Every policy ID the config names must be
 defined, and `defaultPolicies.default` is required once any policy is defined.
@@ -43,26 +43,30 @@ The config is checked at startup.
 `getPolicy({id, record})` takes either an account ID or a fetched
 record and returns a copy of the account's policy:
 
-1. An explicit `meta.policy` wins.
-2. Otherwise, for an account created before
+1. When `meta.policy` has an `id` and policies are defined, the policy with
+   that ID, with the other properties of `meta.policy` merged on top
+   (shallow).
+2. When `meta.policy` has no `id`, `meta.policy` as is.
+3. Otherwise, for an account created before
    `defaultPolicies.legacy.createdBefore`, the policy named by
-   `defaultPolicies.legacy.policyId`. The cutoff is checked whenever the
-   policy is read, ahead of any assigned policy.
-3. Otherwise, when policies are defined and the account has a
-   `meta.policyId`, the policy with that ID.
+   `defaultPolicies.legacy.policyId`.
 4. Otherwise the policy named by `defaultPolicies.default`, or `{}` if it is
    unset.
 
 Any `policyAssignments.accounts` entry for the account is merged on top,
 shallowly.
 
-- `selectPolicyId({account, matchEmail})` returns the policy ID for an
-  account without reading or writing anything: the first matching
+- `selectPolicyId({account, meta, matchEmail})` returns the policy ID for an
+  account without reading or writing anything: the legacy policy for an
+  account created before the cutoff, otherwise the first matching
   `emailPatterns` entry, otherwise `defaultPolicies.default`. With
-  `matchEmail: false`, it returns the default.
-- `assignPolicy({id, matchEmail})` stores the selected ID in `meta.policyId`
-  on an account that has none. An assigned policy is never changed by it, so
-  a later email change does not change the policy.
+  `matchEmail: false`, emails are not matched.
+- `assignPolicy({id, matchEmail})` stores the selected ID as
+  `meta.policy.id` on an account with no `meta.policy`. An existing
+  `meta.policy` is never changed by it, so a later email change does not
+  change the policy. Because the legacy cutoff is applied when the policy is
+  assigned, moving the cutoff later does not move accounts that already have
+  a stored policy.
 
 ## API Reference
 ## Modules
@@ -156,8 +160,10 @@ field at a time.
 
 ### bedrock-account.getPolicy(options) ⇒ <code>Promise.&lt;object&gt;</code>
 Gets an account's policy, which might be dynamically computed from
-what is stored and / or configuration rules. Order: stored `meta.policy`,
-the `defaultPolicies.legacy` cutoff, the assigned `meta.policyId`, then
+what is stored and / or configuration rules. A `meta.policy` with an `id`
+gives the definition with that ID, with the rest of `meta.policy` merged
+on top (shallow). A `meta.policy` without an `id` is used as is. With no
+`meta.policy`, the `defaultPolicies.legacy` cutoff applies, then
 `defaultPolicies.default`. Any `policyAssignments.accounts` entry is merged
 on top.
 
@@ -173,8 +179,10 @@ on top.
 <a name="module_bedrock-account.selectPolicyId"></a>
 
 ### bedrock-account.selectPolicyId(options) ⇒ <code>string</code>
-Selects a policy ID for an account: the first matching `emailPatterns`
-entry, otherwise the default. Does not read or write the account.
+Selects a policy ID for an account: the legacy policy for an account
+created before the `defaultPolicies.legacy` cutoff, otherwise the first
+matching `emailPatterns` entry, otherwise the default. Does not read or
+write the account.
 
 **Kind**: static method of [<code>bedrock-account</code>](#module_bedrock-account)  
 **Returns**: <code>string</code> - The policy ID.  
@@ -183,16 +191,18 @@ entry, otherwise the default. Does not read or write the account.
 | --- | --- | --- | --- |
 | options | <code>object</code> |  | The options to use. |
 | options.account | <code>object</code> |  | The account. |
+| options.meta | <code>object</code> |  | The account's meta. |
 | [options.matchEmail] | <code>boolean</code> | <code>true</code> | Set to `false` when the   account's email is not proven. |
 
 <a name="module_bedrock-account.assignPolicy"></a>
 
 ### bedrock-account.assignPolicy(options) ⇒ <code>Promise.&lt;object&gt;</code>
-Stores `selectPolicyId()` in `meta.policyId`, unless the account already
-has one.
+Stores `selectPolicyId()` as `meta.policy.id`, unless the account already
+has a `meta.policy` (with or without an `id`).
 
 **Kind**: static method of [<code>bedrock-account</code>](#module_bedrock-account)  
-**Returns**: <code>Promise.&lt;object&gt;</code> - `{policyId, assigned}`.  
+**Returns**: <code>Promise.&lt;object&gt;</code> - `{policyId, assigned}`; `policyId` is undefined
+  for an existing `meta.policy` without an `id`.  
 
 | Param | Type | Default | Description |
 | --- | --- | --- | --- |
