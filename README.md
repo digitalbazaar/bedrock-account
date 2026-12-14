@@ -63,13 +63,6 @@ shallowly.
 - `assignPolicy({id, matchEmail})` stores the selected ID in `meta.policyId`
   on an account that has none. An assigned policy is never changed by it, so
   a later email change does not change the policy.
-- `assignPolicies()` assigns a policy to every account that has none, for a
-  one-time migration. When the legacy cutoff is set, it skips accounts
-  created at or after it that have never completed a login
-  (no `meta.firstAuthenticated`), because their email has not been proven;
-  they are assigned at their first login instead. It lists the skipped
-  accounts, and the accounts that have an explicit `meta.policy`, which
-  keeps winning over the assigned policy.
 
 ## API Reference
 ## Modules
@@ -104,7 +97,6 @@ shallowly.
     * [.getPolicy(options)](#module_bedrock-account.getPolicy) ⇒ <code>Promise.&lt;object&gt;</code>
     * [.selectPolicyId(options)](#module_bedrock-account.selectPolicyId) ⇒ <code>string</code>
     * [.assignPolicy(options)](#module_bedrock-account.assignPolicy) ⇒ <code>Promise.&lt;object&gt;</code>
-    * [.assignPolicies()](#module_bedrock-account.assignPolicies) ⇒ <code>Promise.&lt;object&gt;</code>
     * [.getAll(options)](#module_bedrock-account.getAll) ⇒ <code>Promise</code>
     * [.update(options)](#module_bedrock-account.update) ⇒ <code>Promise</code> \| [<code>ExplainObject</code>](#ExplainObject)
     * [.setStatus(options)](#module_bedrock-account.setStatus) ⇒ <code>Promise</code>
@@ -208,17 +200,6 @@ has one.
 | options.id | <code>string</code> |  | The account ID. |
 | [options.matchEmail] | <code>boolean</code> | <code>true</code> | Passed to `selectPolicyId()`. |
 
-<a name="module_bedrock-account.assignPolicies"></a>
-
-### bedrock-account.assignPolicies() ⇒ <code>Promise.&lt;object&gt;</code>
-Assigns a policy to every account without one, for a one-time migration.
-With a legacy cutoff set, accounts created after it that have never logged
-in are skipped; they are assigned at their first login.
-
-**Kind**: static method of [<code>bedrock-account</code>](#module_bedrock-account)  
-**Returns**: <code>Promise.&lt;object&gt;</code> - `{assigned, skipped, explicitPolicy}`: counts
-  per policy ID, skipped account IDs, and IDs of accounts with an explicit
-  `meta.policy`.  
 <a name="module_bedrock-account.getAll"></a>
 
 ### bedrock-account.getAll(options) ⇒ <code>Promise</code>
