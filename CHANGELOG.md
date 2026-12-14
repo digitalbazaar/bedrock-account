@@ -1,21 +1,31 @@
 # bedrock-account ChangeLog
 
-## 10.3.0 - 2026-12-dd
+## 11.0.0 - 2026-12-dd
+
+### Changed
+- **BREAKING**: Move all policy config under
+  `config.account.policyManagement`, which has `policyDefinitions`,
+  `defaultPolicies` and `policyAssignments`. `config.account.policyDefaults`
+  is removed. The default and legacy policies are now given as policy IDs
+  (`defaultPolicies.default`, `defaultPolicies.legacy.policyId`) that name an
+  entry in `policyDefinitions`, instead of inline policies.
+- **BREAKING**: A new account no longer gets a copy of the default policy in
+  `meta.policy`. `getPolicy()` reads the default policy from config at call
+  time instead. Accounts that already have a `meta.policy` keep it.
 
 ### Added
-- Add account policies. `config.account.policies` is a list of
-  `{id, name, policy}`, where `id` is a `urn:uuid:`. An account stores only
-  its policy's ID in `meta.policyId`, and `getPolicy()` reads the policy from
+- Add policy definitions. `policyDefinitions` maps a `urn:uuid:` policy ID to
+  `{id, name, policy}`, where `id` equals its key. An account stores only its
+  policy's ID in `meta.policyId`, and `getPolicy()` reads the policy from
   config at call time, so a config change applies to every account assigned
-  to it. A stored `meta.policy` still wins, and the `policyDefaults.legacy`
-  cutoff is checked next, so an account created before it gets the legacy
-  policy even if it has an assigned policy. An account after the cutoff with
-  no assigned policy, or any account while `policies` is not set, gets the
-  `policyDefaults` default as before.
+  to it. A stored `meta.policy` still wins, and the legacy cutoff is checked
+  next, so an account created before it gets the legacy policy even if it has
+  an assigned policy. Any other account with no assigned policy gets
+  `defaultPolicies.default`.
 - Add `selectPolicyId()`, which picks a policy for an account: the policy of
-  the first `policyAssignment.emailPatterns` entry whose regular expression
+  the first `policyAssignments.emailPatterns` entry whose regular expression
   matches the account's full email (case ignored), or
-  `policyAssignment.default`. With `matchEmail: false`, it picks the default.
+  `defaultPolicies.default`. With `matchEmail: false`, it picks the default.
 - Add `assignPolicy()`, which stores the selected policy ID on an account
   that has none. An existing policy ID is never changed, so a later email
   change does not change the policy.
@@ -24,12 +34,13 @@
   `meta.policy`. When the legacy cutoff is set, accounts created at or after
   it that have never completed a login (no `meta.firstAuthenticated`) are
   skipped and listed, because their email has not been proven.
-- Add `config.account.policyOverrides`, a per-account policy merged on top of
+- Add `policyAssignments.accounts`, a per-account policy merged on top of
   the result of `getPolicy()` (shallow), so every caller sees the same policy.
-- Check the policy config at startup: policy IDs must be unique `urn:uuid:`
-  strings, every policy has a name, every assignment names a configured
-  policy, every email pattern is a valid regular expression, and
-  `policyDefaults.default` cannot be set together with `policies`.
+- Check the policy config at startup: each `policyDefinitions` key is a
+  `urn:uuid:` equal to its entry's `id`, every definition has a name, every
+  policy ID the config names is defined, `defaultPolicies.default` is set
+  once any policy is defined, the legacy cutoff is a timestamp, and every
+  email pattern is a valid regular expression.
 
 ## 10.2.0 - 2026-11-30
 

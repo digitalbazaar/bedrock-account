@@ -76,20 +76,30 @@ describe('get', () => {
   it('uses the legacy policy only before the cutoff', async () => {
     const {account: {id}} = accounts['alpha@example.com'];
     const {meta: {created}} = await brAccount.get({id});
-    const originalDefaults = config.account.policyDefaults;
+    const original = config.account.policyManagement;
+    const legacyId = 'urn:uuid:3f0e9a52-5d0c-4b7e-8f61-2a9c4d1e7b01';
+    const defaultId = 'urn:uuid:3f0e9a52-5d0c-4b7e-8f61-2a9c4d1e7b02';
     const legacyPolicy = {meters: {create: {'product-a': true}}};
 
     try {
-      config.account.policyDefaults = {
-        default: {},
-        legacy: {createdBefore: created + 1, policy: legacyPolicy}
+      config.account.policyManagement = {
+        policyDefinitions: {
+          [legacyId]: {id: legacyId, name: 'Legacy', policy: legacyPolicy},
+          [defaultId]: {id: defaultId, name: 'Default', policy: {}}
+        },
+        defaultPolicies: {
+          default: defaultId,
+          legacy: {createdBefore: created + 1, policyId: legacyId}
+        },
+        policyAssignments: {emailPatterns: [], accounts: {}}
       };
       (await brAccount.getPolicy({id})).should.deep.equal(legacyPolicy);
 
-      config.account.policyDefaults.legacy.createdBefore = created;
+      config.account.policyManagement.defaultPolicies.legacy.createdBefore =
+        created;
       (await brAccount.getPolicy({id})).should.deep.equal({});
     } finally {
-      config.account.policyDefaults = originalDefaults;
+      config.account.policyManagement = original;
     }
   });
   it('gets existing account by email', async () => {
