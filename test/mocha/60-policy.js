@@ -2,6 +2,7 @@
  * Copyright (c) 2026 Digital Bazaar, Inc.
  */
 import * as brAccount from '@bedrock/account';
+import * as database from '@bedrock/mongodb';
 import * as helpers from './helpers.js';
 import {config} from '@bedrock/core';
 
@@ -316,6 +317,20 @@ describe('account policies', () => {
         (await brAccount.assignPolicies()).should.deep.equal({
           assigned: {[FREE_ID]: 2},
           explicitPolicy: [id]
+        });
+      });
+    });
+    it('skips an account that is still being created', async () => {
+      const {id: pendingId} = await insertAccount({
+        email: 'f@tenant.example', meta: {policy: {x: true}}
+      });
+      await insertAccount({email: 'g@other.example'});
+      await database.collections.account.updateOne(
+        {'account.id': pendingId}, {$set: {_pending: true}});
+      await withAccountConfig(POLICIES_CONFIG, async () => {
+        (await brAccount.assignPolicies()).should.deep.equal({
+          assigned: {[FREE_ID]: 1},
+          explicitPolicy: []
         });
       });
     });
