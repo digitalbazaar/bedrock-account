@@ -21,7 +21,9 @@
   change does not change the policy.
 - Add `assignPolicies()`, a migration helper that assigns a policy to every
   account that has none and lists the accounts that have an explicit
-  `meta.policy`.
+  `meta.policy`. When the legacy cutoff is set, accounts created at or after
+  it that have never completed a login (no `meta.firstAuthenticated`) are
+  skipped and listed, because their email has not been proven.
 - Add `config.account.policyOverrides`, a per-account policy merged on top of
   the result of `getPolicy()` (shallow), so every caller sees the same policy.
 - Check the policy config at startup: policy IDs must be unique `urn:uuid:`

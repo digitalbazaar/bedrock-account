@@ -352,13 +352,14 @@ describe('account policies', () => {
       await withAccountConfig(POLICIES_CONFIG, async () => {
         (await brAccount.assignPolicies()).should.deep.equal({
           assigned: {[LEGACY_ID]: 1, [FREE_ID]: 2},
+          skipped: [],
           explicitPolicy: []
         });
         (await brAccount.get({id: keptId})).meta.policyId
           .should.equal(LEGACY_ID);
         // a second run has nothing left to assign
         (await brAccount.assignPolicies()).should.deep.equal(
-          {assigned: {}, explicitPolicy: []});
+          {assigned: {}, skipped: [], explicitPolicy: []});
       });
     });
     it('reports accounts with an explicit policy', async () => {
@@ -369,8 +370,33 @@ describe('account policies', () => {
       await withAccountConfig(POLICIES_CONFIG, async () => {
         (await brAccount.assignPolicies()).should.deep.equal({
           assigned: {[FREE_ID]: 2},
+          skipped: [],
           explicitPolicy: [id]
         });
+      });
+    });
+    it('skips accounts since the cutoff that never logged in', async () => {
+      const {id: oldId} = await insertAccount({email: 'h@tenant.example'});
+      const createdBefore = Date.now() + 1;
+      await new Promise(resolve => setTimeout(resolve, 5));
+      const {id: newId} = await insertAccount({email: 'i@tenant.example'});
+      const {id: loggedInId} = await insertAccount({
+        email: 'j@tenant.example', meta: {firstAuthenticated: Date.now()}
+      });
+      await withAccountConfig({
+        ...POLICIES_CONFIG,
+        policyDefaults: {legacy: {createdBefore, policy: {}}}
+      }, async () => {
+        (await brAccount.assignPolicies()).should.deep.equal({
+          assigned: {[LEGACY_ID]: 2},
+          skipped: [newId],
+          explicitPolicy: []
+        });
+        should.not.exist((await brAccount.get({id: newId})).meta.policyId);
+        (await brAccount.get({id: oldId})).meta.policyId
+          .should.equal(LEGACY_ID);
+        (await brAccount.get({id: loggedInId})).meta.policyId
+          .should.equal(LEGACY_ID);
       });
     });
     it('skips an account that is still being created', async () => {
@@ -383,6 +409,7 @@ describe('account policies', () => {
       await withAccountConfig(POLICIES_CONFIG, async () => {
         (await brAccount.assignPolicies()).should.deep.equal({
           assigned: {[FREE_ID]: 1},
+          skipped: [],
           explicitPolicy: []
         });
       });
