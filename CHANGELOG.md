@@ -7,9 +7,11 @@
   `{id, name, policy}`, where `id` is a `urn:uuid:`. An account stores only
   its policy's ID in `meta.policyId`, and `getPolicy()` reads the policy from
   config at call time, so a config change applies to every account assigned
-  to it. A stored `meta.policy` still wins. An account with no assigned
-  policy, or any account while `policies` is not set, gets the
-  `policyDefaults` result as before.
+  to it. A stored `meta.policy` still wins, and the `policyDefaults.legacy`
+  cutoff is checked next, so an account created before it gets the legacy
+  policy even if it has an assigned policy. An account after the cutoff with
+  no assigned policy, or any account while `policies` is not set, gets the
+  `policyDefaults` default as before.
 - Add `selectPolicyId()`, which picks a policy for an account: the policy of
   the first `policyAssignment.emailPatterns` entry whose regular expression
   matches the account's full email (case ignored), or

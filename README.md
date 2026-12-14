@@ -7,11 +7,14 @@ User accounts for Bedrock Applications
 record and returns a copy of the account's policy:
 
 1. An explicit `meta.policy` wins.
-2. Otherwise, when `config.account.policies` is set and the account has a
+2. Otherwise, for an account created before
+   `config.account.policyDefaults.legacy.createdBefore`, the legacy policy
+   (`policyDefaults.legacy.policy`). The cutoff is checked whenever the
+   policy is read, ahead of any assigned policy.
+3. Otherwise, when `config.account.policies` is set and the account has a
    `meta.policyId`, the policy with that ID.
-3. Otherwise the `config.account.policyDefaults` fallback: the legacy
-   policy for an account created before the configured cutoff, or the
-   configured default. If neither applies and the default is unset, `{}`.
+4. Otherwise the configured default (`policyDefaults.default`), or `{}` if it
+   is unset.
 
 Any `config.account.policyOverrides` entry for the account (account ID =>
 policy) is merged on top, shallowly.
@@ -144,10 +147,11 @@ field at a time.
 ### bedrock-account.getPolicy(options) ⇒ <code>Promise.&lt;object&gt;</code>
 Gets an account's policy, which might be dynamically computed from
 what is stored and / or configuration rules. A stored `meta.policy` wins.
-Otherwise, when `policies` is configured and the account has a
-`meta.policyId`, the policy with that ID is used. Otherwise the legacy or
-default policy from `policyDefaults` is used. Any `policyOverrides` entry
-for the account is merged on top (shallow).
+Otherwise, an account created before `policyDefaults.legacy.createdBefore`
+gets `policyDefaults.legacy.policy`. Otherwise, when `policies` is
+configured and the account has a `meta.policyId`, the policy with that ID
+is used. Otherwise the default policy from `policyDefaults` is used. Any
+`policyOverrides` entry for the account is merged on top (shallow).
 
 **Kind**: static method of [<code>bedrock-account</code>](#module_bedrock-account)  
 **Returns**: <code>Promise.&lt;object&gt;</code> - A copy of the account policy.  

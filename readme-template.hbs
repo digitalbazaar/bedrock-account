@@ -7,11 +7,14 @@ User accounts for Bedrock Applications
 record and returns a copy of the account's policy:
 
 1. An explicit `meta.policy` wins.
-2. Otherwise, when `config.account.policies` is set and the account has a
+2. Otherwise, for an account created before
+   `config.account.policyDefaults.legacy.createdBefore`, the legacy policy
+   (`policyDefaults.legacy.policy`). The cutoff is checked whenever the
+   policy is read, ahead of any assigned policy.
+3. Otherwise, when `config.account.policies` is set and the account has a
    `meta.policyId`, the policy with that ID.
-3. Otherwise the `config.account.policyDefaults` fallback: the legacy
-   policy for an account created before the configured cutoff, or the
-   configured default. If neither applies and the default is unset, `{}`.
+4. Otherwise the configured default (`policyDefaults.default`), or `{}` if it
+   is unset.
 
 Any `config.account.policyOverrides` entry for the account (account ID =>
 policy) is merged on top, shallowly.
