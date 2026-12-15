@@ -1,6 +1,6 @@
 # bedrock-account ChangeLog
 
-## 10.3.0 - 2026-12-dd
+## 10.3.0 - 2026-12-15
 
 ### Added
 - Add policy definitions. `policyDefinitions` maps a `urn:uuid:` policy ID to
