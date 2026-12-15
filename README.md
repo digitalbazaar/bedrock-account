@@ -197,12 +197,15 @@ write the account.
 <a name="module_bedrock-account.assignPolicy"></a>
 
 ### bedrock-account.assignPolicy(options) ⇒ <code>Promise.&lt;object&gt;</code>
-Stores `selectPolicyId()` as `meta.policy.id`, unless the account already
-has a `meta.policy` (with or without an `id`).
+Selects the account policy ID for the account associated with `id` (using
+`selectPolicyId()`) and stores it in that account's record, unless the
+account already has a `meta.policy` (with or without an `id`).
 
 **Kind**: static method of [<code>bedrock-account</code>](#module_bedrock-account)  
 **Returns**: <code>Promise.&lt;object&gt;</code> - `{policyId, assigned}`; `policyId` is undefined
-  for an existing `meta.policy` without an `id`.  
+  for an existing `meta.policy` without an `id`; note that it is possible
+  for `assigned` to be `false` but for another concurrent process to
+  have assigned a policy ID to the account while this function executed.  
 
 | Param | Type | Default | Description |
 | --- | --- | --- | --- |

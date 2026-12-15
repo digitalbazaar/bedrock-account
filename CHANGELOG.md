@@ -1,17 +1,6 @@
 # bedrock-account ChangeLog
 
-## 11.0.0 - 2026-12-dd
-
-### Changed
-- **BREAKING**: Move all policy config under
-  `config.account.policyManagement`, which has `policyDefinitions`,
-  `defaultPolicies` and `policyAssignments`. `config.account.policyDefaults`
-  is removed. The default and legacy policies are now given as policy IDs
-  (`defaultPolicies.default`, `defaultPolicies.legacy.policyId`) that name an
-  entry in `policyDefinitions`, instead of inline policies.
-- **BREAKING**: A new account no longer gets a copy of the default policy in
-  `meta.policy`. `getPolicy()` reads the default policy from config at call
-  time instead. Accounts that already have a `meta.policy` keep it.
+## 10.3.0 - 2026-12-dd
 
 ### Added
 - Add policy definitions. `policyDefinitions` maps a `urn:uuid:` policy ID to
@@ -39,6 +28,20 @@
   policy ID the config names is defined, `defaultPolicies.default` is set
   once any policy is defined, the legacy cutoff is a timestamp, and every
   email pattern is a valid regular expression.
+
+### Fixed
+- Fix the configurable policy defaults added in 10.2.0, which stored a copy of
+  the default policy on each new account, so a later config change did not
+  reach those accounts:
+  - Move all policy config under `config.account.policyManagement`, which has
+    `policyDefinitions`, `defaultPolicies` and `policyAssignments`.
+    `config.account.policyDefaults` is removed. The default and legacy
+    policies are now given as policy IDs (`defaultPolicies.default`,
+    `defaultPolicies.legacy.policyId`) that name an entry in
+    `policyDefinitions`, instead of inline policies.
+  - A new account no longer gets a copy of the default policy in
+    `meta.policy`. `getPolicy()` reads the default policy from config at call
+    time instead. Accounts that already have a `meta.policy` keep it.
 
 ## 10.2.0 - 2026-11-30
 
