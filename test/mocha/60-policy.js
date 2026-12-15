@@ -2,6 +2,7 @@
  * Copyright (c) 2026 Digital Bazaar, Inc.
  */
 import * as brAccount from '@bedrock/account';
+import * as database from '@bedrock/mongodb';
 import * as helpers from './helpers.js';
 import {config} from '@bedrock/core';
 
@@ -271,9 +272,11 @@ describe('account policies', () => {
   });
 
   describe('selectPolicyId()', () => {
+    // the account's email is verified unless `options` says otherwise
     function select(account, options) {
       return brAccount.selectPolicyId({account: {id: 'x', ...account},
-        meta: {created: Date.now()}, ...options});
+        meta: {created: Date.now()}, verifiedEmail: account.email,
+        ...options});
     }
 
     it('selects the policy of a matching email pattern', async () => {
@@ -308,10 +311,28 @@ describe('account policies', () => {
         select({telephone: '+15555550100'}).should.equal(FREE_ID);
       });
     });
-    it('selects the default policy when matchEmail is false', async () => {
+    it('selects the default policy without a verified email', async () => {
       await withPolicyManagement(POLICIES_CONFIG, async () => {
-        select({email: 'a@tenant.example'}, {matchEmail: false})
+        select({email: 'a@tenant.example'}, {verifiedEmail: undefined})
           .should.equal(FREE_ID);
+      });
+    });
+    it('throws when the verified email is not the account\'s', async () => {
+      await withPolicyManagement(POLICIES_CONFIG, async () => {
+        for(const account of [
+          {email: 'a@tenant.example'}, {telephone: '+15555550100'}
+        ]) {
+          const err = await expectError(
+            () => select(account, {verifiedEmail: 'a@other.example'}));
+          err.name.should.equal('NotAllowedError');
+        }
+      });
+    });
+    it('throws when the verified email is not a string', async () => {
+      await withPolicyManagement(POLICIES_CONFIG, async () => {
+        const err = await expectError(
+          () => select({email: 'a@tenant.example'}, {verifiedEmail: null}));
+        err.message.should.include('verifiedEmail');
       });
     });
     it('selects the legacy policy before the cutoff', async () => {
@@ -346,28 +367,72 @@ describe('account policies', () => {
 
   describe('assignPolicy()', () => {
     it('assigns and stores the selected policy', async () => {
-      const {id} = await insertAccount({email: 'a@tenant.example'});
+      const {id, email} = await insertAccount({email: 'a@tenant.example'});
       await withPolicyManagement(POLICIES_CONFIG, async () => {
-        (await brAccount.assignPolicy({id})).should.deep.equal(
-          {policyId: LEGACY_ID, assigned: true});
+        (await brAccount.assignPolicy({id, verifiedEmail: email}))
+          .should.deep.equal({policyId: LEGACY_ID, assigned: true});
         const {meta} = await brAccount.get({id});
         meta.policy.should.deep.equal({id: LEGACY_ID});
       });
     });
-    it('assigns the default policy when matchEmail is false', async () => {
+    it('assigns the default policy without a verified email', async () => {
       const {id} = await insertAccount({email: 'b@tenant.example'});
       await withPolicyManagement(POLICIES_CONFIG, async () => {
-        (await brAccount.assignPolicy({id, matchEmail: false}))
-          .should.deep.equal({policyId: FREE_ID, assigned: true});
+        (await brAccount.assignPolicy({id})).should.deep.equal(
+          {policyId: FREE_ID, assigned: true});
       });
     });
+    it('assigns nothing when the email changed after it was verified',
+      async () => {
+        const account = await insertAccount({email: 'h@other.example'});
+        const {id, email: verifiedEmail} = account;
+        await brAccount.update({
+          account: {...account, email: 'h@tenant.example'}, sequence: 0
+        });
+        await withPolicyManagement(POLICIES_CONFIG, async () => {
+          const err = await expectError(
+            () => brAccount.assignPolicy({id, verifiedEmail}));
+          err.name.should.equal('NotAllowedError');
+        });
+        should.not.exist((await brAccount.get({id})).meta.policy);
+      });
+    it('assigns nothing when the email changes before a retry', async () => {
+      const account = await insertAccount({email: 'i@other.example'});
+      const {id, email: verifiedEmail} = account;
+      const {meta} = await brAccount.get({id});
+      // change the email after `assignPolicy()` reads the account and before
+      // it writes, so its first write fails and it reads the account again
+      const collection = database.collections.account;
+      const {updateOne} = collection;
+      let changed = false;
+      collection.updateOne = async function(...args) {
+        collection.updateOne = updateOne;
+        await brAccount.update({
+          account: {...account, email: 'i@tenant.example'},
+          meta: {...meta, sequence: meta.sequence + 1}
+        });
+        changed = true;
+        return updateOne.apply(collection, args);
+      };
+      try {
+        await withPolicyManagement(POLICIES_CONFIG, async () => {
+          const err = await expectError(
+            () => brAccount.assignPolicy({id, verifiedEmail}));
+          err.name.should.equal('NotAllowedError');
+        });
+      } finally {
+        collection.updateOne = updateOne;
+      }
+      changed.should.equal(true);
+      should.not.exist((await brAccount.get({id})).meta.policy);
+    });
     it('keeps an existing policy', async () => {
-      const {id} = await insertAccount({
+      const {id, email: verifiedEmail} = await insertAccount({
         email: 'c@tenant.example', meta: {policy: {id: FREE_ID}}
       });
       await withPolicyManagement(POLICIES_CONFIG, async () => {
-        (await brAccount.assignPolicy({id})).should.deep.equal(
-          {policyId: FREE_ID, assigned: false});
+        (await brAccount.assignPolicy({id, verifiedEmail}))
+          .should.deep.equal({policyId: FREE_ID, assigned: false});
       });
     });
     it('keeps a stored policy without an ID', async () => {
@@ -382,7 +447,8 @@ describe('account policies', () => {
       });
     });
     it('assigns the legacy policy before the cutoff', async () => {
-      const {id} = await insertAccount({email: 'g@partner.tenant.example'});
+      const {id, email: verifiedEmail} = await insertAccount(
+        {email: 'g@partner.tenant.example'});
       const cutoff = management({
         defaultPolicies: {
           default: FREE_ID,
@@ -390,33 +456,36 @@ describe('account policies', () => {
         }
       });
       await withPolicyManagement(cutoff, async () => {
-        (await brAccount.assignPolicy({id})).should.deep.equal(
-          {policyId: LEGACY_ID, assigned: true});
+        (await brAccount.assignPolicy({id, verifiedEmail}))
+          .should.deep.equal({policyId: LEGACY_ID, assigned: true});
         (await brAccount.getPolicy({id})).should.deep.equal(LEGACY_POLICY);
       });
     });
     it('does not change the policy when the email changes later', async () => {
       const account = await insertAccount({email: 'd@other.example'});
       await withPolicyManagement(POLICIES_CONFIG, async () => {
-        await brAccount.assignPolicy({id: account.id});
+        await brAccount.assignPolicy(
+          {id: account.id, verifiedEmail: account.email});
         const {meta} = await brAccount.get({id: account.id});
         await brAccount.update({
           account: {...account, email: 'd@tenant.example'},
           sequence: meta.sequence
         });
-        (await brAccount.assignPolicy({id: account.id})).should.deep.equal(
-          {policyId: FREE_ID, assigned: false});
+        (await brAccount.assignPolicy({
+          id: account.id, verifiedEmail: 'd@tenant.example'
+        })).should.deep.equal({policyId: FREE_ID, assigned: false});
         (await brAccount.getPolicy({id: account.id})).should.deep.equal(
           FREE_POLICY);
       });
     });
     it('assigns once when called concurrently', async () => {
-      const {id} = await insertAccount({email: 'e@tenant.example'});
+      const {id, email: verifiedEmail} = await insertAccount(
+        {email: 'e@tenant.example'});
       await withPolicyManagement(POLICIES_CONFIG, async () => {
         const results = await Promise.all([
-          brAccount.assignPolicy({id}),
-          brAccount.assignPolicy({id}),
-          brAccount.assignPolicy({id})
+          brAccount.assignPolicy({id, verifiedEmail}),
+          brAccount.assignPolicy({id, verifiedEmail}),
+          brAccount.assignPolicy({id, verifiedEmail})
         ]);
         results.filter(r => r.assigned).length.should.equal(1);
         results.every(r => r.policyId === LEGACY_ID).should.equal(true);
