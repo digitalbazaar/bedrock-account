@@ -15,8 +15,9 @@
   policy if the account was created before the legacy cutoff, otherwise the
   policy of the first `policyAssignments.emailPatterns` entry whose regular
   expression matches the account's full email (case ignored), otherwise
-  `defaultPolicies.default`. With `matchEmail: false`, emails are not
-  matched.
+  `defaultPolicies.default`. Emails are matched only when the caller passes
+  the email it verified as `verifiedEmail`; a `NotAllowedError` is thrown if
+  that is not the account's current email.
 - Add `assignPolicy()`, which stores the selected policy ID in
   `meta.policy.id` on an account that has no `meta.policy`. An existing
   `meta.policy` is never changed, so a later email change does not change

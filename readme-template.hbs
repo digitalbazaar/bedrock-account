@@ -56,12 +56,14 @@ record and returns a copy of the account's policy:
 Any `policyAssignments.accounts` entry for the account is merged on top,
 shallowly.
 
-- `selectPolicyId({account, meta, matchEmail})` returns the policy ID for an
+- `selectPolicyId({account, meta, verifiedEmail})` returns the policy ID for an
   account without reading or writing anything: the legacy policy for an
   account created before the cutoff, otherwise the first matching
-  `emailPatterns` entry, otherwise `defaultPolicies.default`. With
-  `matchEmail: false`, emails are not matched.
-- `assignPolicy({id, matchEmail})` stores the selected ID as
+  `emailPatterns` entry, otherwise `defaultPolicies.default`. Emails are
+  matched only when the caller passes the email it verified as
+  `verifiedEmail`. If that is not the account's current email, a
+  `NotAllowedError` is thrown.
+- `assignPolicy({id, verifiedEmail})` stores the selected ID as
   `meta.policy.id` on an account with no `meta.policy`. An existing
   `meta.policy` is never changed by it, so a later email change does not
   change the policy. Because the legacy cutoff is applied when the policy is

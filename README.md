@@ -56,12 +56,14 @@ record and returns a copy of the account's policy:
 Any `policyAssignments.accounts` entry for the account is merged on top,
 shallowly.
 
-- `selectPolicyId({account, meta, matchEmail})` returns the policy ID for an
+- `selectPolicyId({account, meta, verifiedEmail})` returns the policy ID for an
   account without reading or writing anything: the legacy policy for an
   account created before the cutoff, otherwise the first matching
-  `emailPatterns` entry, otherwise `defaultPolicies.default`. With
-  `matchEmail: false`, emails are not matched.
-- `assignPolicy({id, matchEmail})` stores the selected ID as
+  `emailPatterns` entry, otherwise `defaultPolicies.default`. Emails are
+  matched only when the caller passes the email it verified as
+  `verifiedEmail`. If that is not the account's current email, a
+  `NotAllowedError` is thrown.
+- `assignPolicy({id, verifiedEmail})` stores the selected ID as
   `meta.policy.id` on an account with no `meta.policy`. An existing
   `meta.policy` is never changed by it, so a later email change does not
   change the policy. Because the legacy cutoff is applied when the policy is
@@ -181,18 +183,18 @@ on top.
 ### bedrock-account.selectPolicyId(options) ⇒ <code>string</code>
 Selects a policy ID for an account: the legacy policy for an account
 created before the `defaultPolicies.legacy` cutoff, otherwise the first
-matching `emailPatterns` entry, otherwise the default. Does not read or
-write the account.
+matching `emailPatterns` entry, otherwise the default. Emails are matched
+only if `verifiedEmail` is given. Does not read or write the account.
 
 **Kind**: static method of [<code>bedrock-account</code>](#module_bedrock-account)  
 **Returns**: <code>string</code> - The policy ID.  
 
-| Param | Type | Default | Description |
-| --- | --- | --- | --- |
-| options | <code>object</code> |  | The options to use. |
-| options.account | <code>object</code> |  | The account. |
-| options.meta | <code>object</code> |  | The account's meta. |
-| [options.matchEmail] | <code>boolean</code> | <code>true</code> | Set to `false` when the   account's email is not proven. |
+| Param | Type | Description |
+| --- | --- | --- |
+| options | <code>object</code> | The options to use. |
+| options.account | <code>object</code> | The account. |
+| options.meta | <code>object</code> | The account's meta. |
+| [options.verifiedEmail] | <code>string</code> | The email address that the caller   has verified, e.g., during authentication. A `NotAllowedError` is thrown   if it is needed and is not the account's current email. |
 
 <a name="module_bedrock-account.assignPolicy"></a>
 
@@ -207,11 +209,11 @@ account already has a `meta.policy` (with or without an `id`).
   for `assigned` to be `false` but for another concurrent process to
   have assigned a policy ID to the account while this function executed.  
 
-| Param | Type | Default | Description |
-| --- | --- | --- | --- |
-| options | <code>object</code> |  | The options to use. |
-| options.id | <code>string</code> |  | The account ID. |
-| [options.matchEmail] | <code>boolean</code> | <code>true</code> | Passed to `selectPolicyId()`. |
+| Param | Type | Description |
+| --- | --- | --- |
+| options | <code>object</code> | The options to use. |
+| options.id | <code>string</code> | The account ID. |
+| [options.verifiedEmail] | <code>string</code> | Passed to `selectPolicyId()`; if   it throws because the account's email has changed, nothing is stored. |
 
 <a name="module_bedrock-account.getAll"></a>
 
