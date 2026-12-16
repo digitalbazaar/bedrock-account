@@ -442,6 +442,66 @@ describe('update', () => {
     error.message.should.include('"id" must equal "account.id".');
   });
 
+  describe('sequence', () => {
+    // changing an email runs a transaction; changing other fields does not
+    const changes = {
+      'a non-unique field': () => ({foo: 'bar'}),
+      'an email': () => ({email: `${crypto.randomUUID()}@example.com`})
+    };
+    for(const [name, createChange] of Object.entries(changes)) {
+      it(`should increment when only ${name} is updated`, async () => {
+        const {id, stale} = await _updateAccount({change: createChange()});
+        const {meta} = await brAccount.get({id});
+        meta.sequence.should.equal(stale.meta.sequence + 1);
+      });
+      it(`should refuse a stale update after ${name} is updated`, async () => {
+        const {id, stale} = await _updateAccount({change: createChange()});
+        const updates = [
+          {id, meta: {...stale.meta, sequence: stale.meta.sequence + 1}},
+          {id, account: stale.account, sequence: stale.meta.sequence}
+        ];
+        for(const update of updates) {
+          let err;
+          try {
+            await brAccount.update(update);
+          } catch(e) {
+            err = e;
+          }
+          should.exist(err);
+          err.name.should.equal('InvalidStateError');
+        }
+      });
+    }
+    it('should increment once when "meta" is also given', async () => {
+      const {id, stale} = await _updateAccount({
+        change: changes['an email'](), includeMeta: true
+      });
+      const {meta} = await brAccount.get({id});
+      meta.sequence.should.equal(stale.meta.sequence + 1);
+    });
+
+    // inserts an account and updates it; returns the record from before the
+    // update as `stale`
+    async function _updateAccount({change, includeMeta = false}) {
+      const {id} = await _insertAccount();
+      const stale = await brAccount.get({id});
+      const {sequence} = stale.meta;
+      const update = {id, account: {...stale.account, ...change}, sequence};
+      if(includeMeta) {
+        update.meta = {...stale.meta, sequence: sequence + 1};
+      }
+      await brAccount.update(update);
+      return {id, stale};
+    }
+
+    async function _insertAccount() {
+      const account = helpers.createAccount(
+        `${crypto.randomUUID()}@example.com`);
+      await brAccount.insert({account});
+      return account;
+    }
+  });
+
   describe('transactions', () => {
     it('should update email when txn failed before proxy ops', async () => {
       const email = 'c534a3ae-aa06-4609-9473-cd60c1501d3c@example.com';

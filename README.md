@@ -236,7 +236,8 @@ Retrieves all accounts matching the given query.
 Updates an account by overwriting it with new `account` and / or `meta`
 information. In both cases, the expected `sequence` must match the existing
 account, but if `meta` is being overwritten, `sequence` can be omitted and
-the value from `meta.sequence` will be used.
+the value from `meta.sequence` will be used. Every update increments the
+account's `meta.sequence` by one.
 
 **Kind**: static method of [<code>bedrock-account</code>](#module_bedrock-account)  
 **Returns**: <code>Promise</code> \| [<code>ExplainObject</code>](#ExplainObject) - - Returns a Promise that resolves to
