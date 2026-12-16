@@ -1,5 +1,14 @@
 # bedrock-account ChangeLog
 
+## 10.3.1 - 2026-12-dd
+
+### Fixed
+- Increment `meta.sequence` when `update()` is given `account` and `sequence`
+  but not `meta`. The sequence was checked but left unchanged, so a concurrent
+  update that had read the account before the change was not refused. A caller
+  that makes more than one update must use the new sequence for each one;
+  reusing an old sequence now throws an `InvalidStateError`.
+
 ## 10.3.0 - 2026-12-15
 
 ### Added
