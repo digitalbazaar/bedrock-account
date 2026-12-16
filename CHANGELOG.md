@@ -1,5 +1,12 @@
 # bedrock-account ChangeLog
 
+## 10.3.1 - 2026-12-dd
+
+### Fixed
+- Exclude accounts that are still being created from `getAll()` results,
+  unless `_allowPending` is set. The filter checked `meta.state`, which is
+  never set, instead of the `_pending` marker, so it excluded nothing.
+
 ## 10.3.0 - 2026-12-15
 
 ### Added
