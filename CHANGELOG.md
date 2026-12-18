@@ -1,6 +1,6 @@
 # bedrock-account ChangeLog
 
-## 10.3.1 - 2026-12-dd
+## 10.3.1 - 2026-12-18
 
 ### Fixed
 - Increment `meta.sequence` when `update()` is given `account` and `sequence`
